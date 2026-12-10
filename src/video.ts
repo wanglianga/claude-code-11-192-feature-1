@@ -41,7 +41,6 @@ export type FrameResult =
   | { status: 'uncovered'; camera: Camera; point: number }
   | { status: 'error'; camera: Camera; point: number; message: string };
 
-const FPS = 24;
 const FRAME_W = 320;
 const FRAME_H = 180;
 
@@ -63,7 +62,7 @@ const clipCache = new Map<string, Promise<HTMLVideoElement>>();
 const clipQueues = new Map<string, Promise<void>>();
 const clipUrls = new Set<string>();
 
-function loadClip(source: string): Promise<HTMLVideoElement> {
+export function loadClip(source: string): Promise<HTMLVideoElement> {
   let cached = clipCache.get(source);
   if (!cached) {
     cached = (async () => {
@@ -91,7 +90,8 @@ function loadClip(source: string): Promise<HTMLVideoElement> {
 // ---- 画面自校验：底边七格明暗条 + 左上色标 ----
 
 // 七格条：格 k（k=0..6）中心约在 (13+16k, 170)，亮表示比特 k 置位，解出 0..127 的帧号。
-function decodeStripFrame(ctx: CanvasRenderingContext2D): number {
+// 连拍条的缩小图同样保留这条编码（放大回 320×180 后逐格采样即可解码）。
+export function decodeStripFrame(ctx: CanvasRenderingContext2D): number {
   let frame = 0;
   for (let k = 0; k < 7; k++) {
     const data = ctx.getImageData(13 + 16 * k - 2, 168, 5, 5).data;
@@ -104,7 +104,7 @@ function decodeStripFrame(ctx: CanvasRenderingContext2D): number {
 }
 
 // 色标：正面红、侧面蓝，采样左上角标区域。
-function decodeLabelColor(ctx: CanvasRenderingContext2D): 'red' | 'blue' | 'unknown' {
+export function decodeLabelColor(ctx: CanvasRenderingContext2D): 'red' | 'blue' | 'unknown' {
   const data = ctx.getImageData(6, 4, 8, 8).data;
   let r = 0, b = 0;
   const n = data.length / 4;
@@ -119,7 +119,21 @@ function decodeLabelColor(ctx: CanvasRenderingContext2D): 'red' | 'blue' | 'unkn
   return 'unknown';
 }
 
-const EXPECTED_COLOR: Record<Camera, 'red' | 'blue'> = { front: 'red', side: 'blue' };
+export const EXPECTED_COLOR: Record<Camera, 'red' | 'blue'> = { front: 'red', side: 'blue' };
+
+export const FPS = 24;
+
+// 比赛帧在该机位录像中落在哪个复核片段、对应的本机时间。
+// 证据回查（回到原录像）用这组信息把画面定位回实际录像。
+export function clipAt(
+  index: MatchIndex,
+  camera: Camera,
+  frame: number,
+): { clip: Clip; localTime: number } | null {
+  const clip = index[camera].short.find(c => frame >= c.start && frame < c.start + c.length);
+  if (!clip) return null;
+  return { clip, localTime: (frame - clip.start + 0.5) / FPS };
+}
 
 // ---- 对外主入口：取某个比赛帧在某机位的实际画面 ----
 

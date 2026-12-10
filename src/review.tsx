@@ -104,6 +104,15 @@ export function Review({ point, round, frameCache, onSign }: ReviewProps) {
     setRetryNonce(n => n + 1);
   }
 
+  // 证据选帧的入口：把复核席当前核对点带到连拍条，在连拍条内逐帧移步、放大核实并签发。
+  function openInStrip(camera: Camera) {
+    const surface = (window as unknown as { __burstSelect?: (cam: Camera, frame: number) => void }).__burstSelect;
+    if (!surface) return;
+    surface(camera, point);
+    document.getElementById('burst-strip')?.scrollIntoView({ block: 'start' });
+    document.getElementById('burst-strip')?.focus();
+  }
+
   return (
     <section aria-label="复核画面">
       <output id="point">
@@ -132,6 +141,14 @@ export function Review({ point, round, frameCache, onSign }: ReviewProps) {
                     取帧失败：{result.message}{' '}
                     <button type="button" onClick={() => retry(camera)}>
                       重试
+                    </button>
+                  </>
+                )}
+                {result?.status === 'ok' && (
+                  <>
+                    {' '}
+                    <button type="button" className="open-in-strip" onClick={() => openInStrip(camera)}>
+                      在连拍条中核对这一帧
                     </button>
                   </>
                 )}

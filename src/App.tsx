@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { resetClips, type FrameResult } from './video';
 import { Review, ReceiptView, type Receipt } from './review';
+import { BurstStrip } from './burst';
 
 // 本轮给定的核对点（比赛帧，从 0 开始，24 帧/秒）。
 export const CHECKPOINTS = [8, 10, 12, 32, 46, 70];
@@ -23,6 +24,7 @@ export default function App() {
   const frameCache = useRef<Map<string, FrameResult>>(new Map());
   const [receipts, setReceipts] = useState<Receipt[]>(loadReceipts);
   const [openReceiptId, setOpenReceiptId] = useState<string | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
 
   const sign = useCallback((receipt: Receipt) => {
     setReceipts(current => {
@@ -45,13 +47,28 @@ export default function App() {
     setOpenReceiptId(null);
   }
 
-  // 键盘：←/→ 前后换点，数字键 1..6 直达对应核对点。
+  // 键盘：方向键交给连拍条（同一排逐帧 / 换排 / Home/End 首尾）；核对点导航聚焦时
+  // 才用 ←/→ 前后换点，数字键 1..6 不论焦点都直达对应核对点，避免两套方向键抢同一事件。
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const digit = /^[1-6]$/.test(event.key) ? Number(event.key) - 1 : -1;
+      if (digit >= 0) {
+        event.preventDefault();
+        setPoint(CHECKPOINTS[digit]);
+        return;
+      }
+      if (!target || !navRef.current?.contains(target)) return;
+      if (!target.closest('button')) return;
       const i = CHECKPOINTS.indexOf(point);
-      if (event.key === 'ArrowLeft' && i > 0) setPoint(CHECKPOINTS[i - 1]);
-      else if (event.key === 'ArrowRight' && i < CHECKPOINTS.length - 1) setPoint(CHECKPOINTS[i + 1]);
-      else if (/^[1-6]$/.test(event.key)) setPoint(CHECKPOINTS[Number(event.key) - 1]);
+      if (event.key === 'ArrowLeft' && i > 0) {
+        event.preventDefault();
+        setPoint(CHECKPOINTS[i - 1]);
+      } else if (event.key === 'ArrowRight' && i < CHECKPOINTS.length - 1) {
+        event.preventDefault();
+        setPoint(CHECKPOINTS[i + 1]);
+      }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -62,7 +79,7 @@ export default function App() {
   return (
     <main>
       <h1>轮滑赛终点录像双机位复核席</h1>
-      <nav aria-label="比赛核对点">
+      <nav aria-label="比赛核对点" ref={element => { navRef.current = element; }}>
         {CHECKPOINTS.map((mark, i) => (
           <button
             key={mark}
@@ -90,6 +107,7 @@ export default function App() {
         </button>
       </nav>
       <Review point={point} round={round} frameCache={frameCache} onSign={sign} />
+      <BurstStrip />
       <section aria-label="已签凭证">
         <h2>已签凭证（{receipts.length}）</h2>
         <button id="history" type="button" disabled={receipts.length === 0} onClick={() => setOpenReceiptId(receipts[0]?.id ?? null)}>

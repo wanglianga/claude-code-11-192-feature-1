@@ -3,3 +3,4 @@ dist
 e2e/node_modules
 e2e/traffic.jsonl
 .git
+e2e/traffic-burst.jsonl

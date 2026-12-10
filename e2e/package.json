@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "serve": "node serve.mjs ../dist 8901 traffic.jsonl",
-    "verify": "node verify.mjs"
+    "verify": "node verify.mjs",
+    "verify:burst": "node verify-burst.mjs"
   },
   "dependencies": {
     "playwright": "1.49.1"
